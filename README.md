@@ -2,9 +2,13 @@
 
 一款 macOS 本地 ZIP 与 7z 工具。主窗口提供文件拖放、归档清单和选择性提取，Finder 服务提供压缩、AES-256 加密压缩和就地解压。
 
+## 安装
+
+从 [GitHub Releases](https://github.com/Artio-Li/FoldZip/releases/latest) 下载 macOS 的 `.dmg`，双击打开，再双击里面的“安装 FoldZip.pkg”，按提示完成安装。也可以把映像里的 `FoldZip.app` 拖到旁边的“应用程序”文件夹。当前版本未经 Apple 公证，macOS 可能会提示无法验证开发者。
+
 ## 在 Finder 中使用
 
-1. 打开 `build/FoldZip.app` 一次。长期使用可以先把它拖入“应用程序”，再从那里打开。
+1. 从“应用程序”打开 FoldZip 一次，注册 Finder 右键服务。
 2. 选中一个或多个文件或文件夹，右键进入“服务”，选择“FoldZip · 压缩为 ZIP”或“FoldZip · 压缩为 7z”。加密时选“FoldZip · 加密压缩”（ZIP）或“FoldZip · 加密压缩为 7z”。输入一次密码，点“加密压缩”即可。
 3. 对 ZIP 或 7z 选择“FoldZip · 解压到此处”。结果保存在压缩包旁边的新文件夹。遇到同名项目，可以保留两份、另选位置或取消。
 
@@ -27,7 +31,10 @@ ZIP 加密使用 WinZip AES-256。密码仅用于本次操作。文件名、目�
 ```sh
 ./build.sh
 ./Tests/run.sh
+./package-dmg.sh
 ```
+
+打包脚本使用已构建的应用，在 `build/` 生成 `FoldZip-<版本>-macOS.dmg`。
 
 项目内附校验过 Homebrew 发布摘要的 Intel 版 7zz 24.09，适用于 macOS 14 及以上。Apple Silicon 的加密 7z 功能优先使用已安装的 /opt/homebrew/bin/7zz，也可通过 Rosetta 运行内附工具。macOS 13 需使用兼容该系统的 Homebrew 7zz 来处理加密 7z。随附许可和来源位于 `Resources/7zip/`。
 
