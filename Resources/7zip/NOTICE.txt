@@ -1,0 +1,8 @@
+7-Zip 24.09 © Igor Pavlov and the contributing authors.
+The included Intel 7zz is from Homebrew sevenzip 24.09 (macOS Sonoma).
+Homebrew bottle SHA-256: eae8b36ca70c587255c68afcdb34ebebd616c7be3efd7b40facea0bff43ff826
+Homebrew declares LGPL-2.1-or-later and BSD-3-Clause for this build.
+Upstream license text and notices: https://github.com/ip7z/7zip/blob/24.09/DOC/License.txt
+Corresponding source: https://7-zip.org/a/7z2409-src.tar.xz
+Source SHA-256: 49c05169f49572c1128453579af1632a952409ced028259381dac30726b6133a
+Homebrew builds CPP/7zip/Bundles/Alone2 using ../../cmpl_mac_x64.mak with DISABLE_RAR_COMPRESS=1.
