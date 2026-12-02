@@ -90,7 +90,7 @@ struct Home: View {
             HStack(spacing: 7) {
                 Image(systemName: app.result == nil ? "cursorarrow.click.2" : "checkmark.circle.fill").foregroundColor(accent)
                 if let result = app.result {
-                    Text(app.notice + " · " + result.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                    Text(app.notice + " · " + result.lastPathComponent).lineLimit(1).truncationMode(.tail).help(app.notice + " · " + result.lastPathComponent)
                     Spacer()
                     Button("在 Finder 中显示") { NSWorkspace.shared.activateFileViewerSelecting([result]) }.buttonStyle(.link)
                 } else {

@@ -62,7 +62,11 @@ final class Controller: ObservableObject {
                     let target = try destination(parent: urls[0].deletingLastPathComponent(), name: base + "." + format.rawValue, folder: false)
                     try await Task.detached { try ZIP.pack(urls, to: target, password: key, task: task) }.value
                     result = target
-                    notice = "压缩完成"
+                    if let first = task.firstSkipped {
+                        notice = "压缩完成，已跳过 \(task.skippedCount) 项（\(first)）"
+                    } else {
+                        notice = "压缩完成"
+                    }
                 case .extract, .preview:
                     let url = urls[0]
                     operation = "读取压缩包"

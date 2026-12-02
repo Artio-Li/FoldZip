@@ -57,44 +57,64 @@ enum SevenZip {
         }
     }
 
-    private static func inspect(_ url: URL, task: ZipTask) throws {
-        try task.tick(url.lastPathComponent)
-        let values = try url.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey, .isRegularFileKey])
-        guard values.isSymbolicLink != true, !url.lastPathComponent.contains("\\") else {
-            throw ZipError("无法归档链接或含反斜杠的文件名：\(url.lastPathComponent)")
-        }
-        if values.isDirectory == true {
-            for child in try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil) {
-                try inspect(child, task: task)
+    // A clean subtree can be passed to 7zz as one argument. For a directory
+    // with exclusions, pass its clean children and archive its directory entry
+    // from an empty scaffold. 7zz never scans the omitted paths.
+    private static func inspect(_ url: URL, name: String, scaffold: URL, included: inout [String], task: ZipTask) throws -> Bool {
+        guard let info = try ZIP.sourceInfo(url, name: name, task: task) else { return false }
+        guard info.st_mode & S_IFMT == S_IFDIR else { return true }
+        let children = try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)
+        var cleanChildren: [String] = []
+        for child in children {
+            let path = name + "/" + child.lastPathComponent
+            if try inspect(child, name: path, scaffold: scaffold, included: &included, task: task) {
+                cleanChildren.append(path)
             }
-        } else if values.isRegularFile != true {
-            throw ZipError("无法归档特殊文件：\(url.lastPathComponent)")
         }
+        if cleanChildren.count == children.count { return true }
+        included.append(contentsOf: cleanChildren)
+        try FileManager.default.createDirectory(at: scaffold.appendingPathComponent(name), withIntermediateDirectories: true)
+        return false
+    }
+
+    private static func add(_ names: [String], from parent: URL, to target: URL, password: String, task: ZipTask) throws {
+        var batch: [String] = []
+        var length = 0
+        func addBatch() throws {
+            // All selectors are relative archive names from the walker. -spf
+            // preserves their parent components; -spd treats names literally.
+            try run(["a", "-sae", "-t7z", "-p", "-mhe=off", "-ms=8m", "-snl", "-spd", "-ssc", "-spf", "-y"] + batch + ["--", target.path],
+                    in: parent, password: password, output: .nullDevice, task: task, label: batch[0])
+        }
+        for name in names {
+            let argument = "-ir-!" + name
+            if length + argument.utf8.count > 65536, !batch.isEmpty {
+                try addBatch()
+                batch.removeAll()
+                length = 0
+            }
+            batch.append(argument)
+            length += argument.utf8.count + 16
+        }
+        if !batch.isEmpty { try addBatch() }
     }
 
     static func pack(_ inputs: [URL], to target: URL, password: String, task: ZipTask) throws {
-        for input in inputs { try inspect(input, task: task) }
-        // Relative input paths keep unrelated parent folders out of the archive.
-        // Limit each invocation to fit Darwin's maximum argument size.
+        let scaffold = target.deletingLastPathComponent().appendingPathComponent("directories")
         let groups = Dictionary(grouping: inputs) { $0.deletingLastPathComponent().standardizedFileURL }
         for (parent, files) in groups {
-            var batch: [String] = []
-            var length = 0
-            func addBatch() throws {
-                try run(["a", "-sae", "-t7z", "-p", "-mhe=off", "-ms=8m", "-snl", "-spd", "-y", "--", target.path] + batch,
-                        in: parent, password: password, output: .nullDevice, task: task, label: files[0].lastPathComponent)
-            }
+            var included: [String] = []
             for file in files {
-                let name = "./" + file.lastPathComponent
-                if length + name.utf8.count > 65536, !batch.isEmpty {
-                    try addBatch()
-                    batch.removeAll()
-                    length = 0
+                let name = file.lastPathComponent
+                if try inspect(file, name: name, scaffold: scaffold, included: &included, task: task) {
+                    included.append(name)
                 }
-                batch.append(name)
-                length += name.utf8.count + 16
             }
-            if !batch.isEmpty { try addBatch() }
+            try add(included, from: parent, to: target, password: password, task: task)
+        }
+        if FileManager.default.fileExists(atPath: scaffold.path) {
+            let roots = try FileManager.default.contentsOfDirectory(atPath: scaffold.path)
+            try add(roots, from: scaffold, to: target, password: password, task: task)
         }
     }
 

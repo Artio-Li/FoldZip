@@ -28,6 +28,13 @@ final class ZipTask {
     var update: (String, Int64) -> Void = { _, _ in }
     private var lastUpdate = Date.distantPast
     private var bytes: Int64 = 0
+    private(set) var skippedCount = 0
+    private(set) var firstSkipped: String?
+
+    func recordSkipped(_ name: String) {
+        skippedCount += 1
+        if firstSkipped == nil { firstSkipped = name }
+    }
 
     func cancel() { lock.lock(); stopped = true; lock.unlock() }
     func tick(_ path: String, _ count: Int = 0) throws {
@@ -78,14 +85,25 @@ enum ZIP {
         }
     }
 
-    private static func visit(_ file: URL, name: String, writer: OpaquePointer, task: ZipTask, buffer: UnsafeMutableRawPointer) throws {
+    // Archive names start at the selected item. Only nested links and special
+    // files may be skipped; an explicitly selected unsupported item is an error.
+    static func sourceInfo(_ file: URL, name: String, task: ZipTask) throws -> stat? {
         try task.tick(name)
         var info = stat()
         guard lstat(file.path, &info) == 0 else { throw ioError(name) }
-        let directory = (info.st_mode & S_IFMT) == S_IFDIR
-        let regular = (info.st_mode & S_IFMT) == S_IFREG
-        guard directory || regular else { throw ZipError("所选内容包含链接或特殊文件，无法归档：\(name)") }
+        let kind = info.st_mode & S_IFMT
+        guard kind == S_IFDIR || kind == S_IFREG else {
+            guard name.contains("/") else { throw ZipError("所选项目是符号链接或特殊文件，请选择实际文件或文件夹：\(name)") }
+            task.recordSkipped(name)
+            return nil
+        }
         guard !file.lastPathComponent.contains("\\") else { throw ZipError("文件名含有反斜杠：\(name)") }
+        return info
+    }
+
+    private static func visit(_ file: URL, name: String, writer: OpaquePointer, task: ZipTask, buffer: UnsafeMutableRawPointer) throws {
+        guard let info = try sourceInfo(file, name: name, task: task) else { return }
+        let directory = (info.st_mode & S_IFMT) == S_IFDIR
         guard let entry = archive_entry_new() else { throw ZipError("内存不足") }
         defer { archive_entry_free(entry) }
         archive_entry_set_pathname_utf8(entry, name)
@@ -94,7 +112,7 @@ enum ZIP {
         archive_entry_set_mtime(entry, info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec)
         archive_entry_set_size(entry, directory ? 0 : info.st_size)
         try check(archive_write_header(writer, entry), writer)
-        if regular {
+        if !directory {
             let fd = Darwin.open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
             guard fd >= 0 else { throw ioError(name) }
             defer { Darwin.close(fd) }
